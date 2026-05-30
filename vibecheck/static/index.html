@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VibeCheck — Production Readiness AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap');
+
+    * { font-family: 'Inter', sans-serif; }
+    code, .mono { font-family: 'JetBrains Mono', monospace; }
+
+    body { background: #080810; color: #e2e8f0; }
+
+    .glass {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.08);
+      backdrop-filter: blur(12px);
+    }
+    .glass-bright {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.12);
+      backdrop-filter: blur(16px);
+    }
+
+    .gradient-text {
+      background: linear-gradient(135deg, #a855f7 0%, #6366f1 50%, #3b82f6 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .gradient-border {
+      background: linear-gradient(135deg, #a855f7, #6366f1, #3b82f6);
+      padding: 1px;
+      border-radius: 12px;
+    }
+
+    .score-ring {
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+    .score-fill {
+      transition: stroke-dashoffset 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .verdict-badge {
+      animation: pulse-glow 2s ease-in-out infinite;
+    }
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 20px currentColor; opacity: 1; }
+      50% { box-shadow: 0 0 40px currentColor; opacity: 0.8; }
+    }
+
+    .progress-bar {
+      background: linear-gradient(90deg, #a855f7, #6366f1, #3b82f6);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s linear infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .finding-card {
+      transition: all 0.2s ease;
+      cursor: pointer;
+    }
+    .finding-card:hover { transform: translateX(4px); }
+
+    .tab-btn.active {
+      background: rgba(168,85,247,0.2);
+      border-color: rgba(168,85,247,0.5);
+      color: #c084fc;
+    }
+
+    .animate-counter { transition: all 0.8s ease; }
+    .fade-in { animation: fadeIn 0.5s ease forwards; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .log-entry { animation: slideIn 0.3s ease forwards; }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: translateX(0); } }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); }
+    ::-webkit-scrollbar-thumb { background: rgba(168,85,247,0.4); border-radius: 3px; }
+
+    .severity-critical { color: #ef4444; border-color: #ef4444; background: rgba(239,68,68,0.08); }
+    .severity-high { color: #f97316; border-color: #f97316; background: rgba(249,115,22,0.08); }
+    .severity-medium { color: #eab308; border-color: #eab308; background: rgba(234,179,8,0.08); }
+    .severity-low { color: #22c55e; border-color: #22c55e; background: rgba(34,197,94,0.08); }
+    .severity-info { color: #60a5fa; border-color: #60a5fa; background: rgba(96,165,250,0.08); }
+
+    .dim-bar { transition: width 1s cubic-bezier(0.4, 0, 0.2, 1); }
+
+    .collapsible-content {
+      max-height: 0;
+      overflow: hidden;
+      transition: max-height 0.3s ease;
+    }
+    .collapsible-content.open {
+      max-height: 2000px;
+    }
+
+    .bg-grid {
+      background-image: radial-gradient(circle, rgba(168,85,247,0.06) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    .card-hover {
+      transition: all 0.2s ease;
+    }
+    .card-hover:hover {
+      border-color: rgba(168,85,247,0.3);
+      transform: translateY(-2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-grid">
+
+  <!-- Navigation -->
+  <nav class="glass border-b border-white/5 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center text-lg font-bold">
+          V
+        </div>
+        <div>
+          <span class="font-bold text-white text-lg">VibeCheck</span>
+          <span class="text-xs text-slate-500 ml-2">AI Production Readiness</span>
+        </div>
+      </div>
+      <div class="flex items-center gap-4">
+        <span class="text-xs glass px-3 py-1.5 rounded-full text-purple-300">Powered by Claude</span>
+        <a href="https://github.com" target="_blank" class="text-slate-400 hover:text-white transition-colors text-sm">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero / Input Section -->
+  <section id="hero-section" class="max-w-4xl mx-auto px-6 py-20">
+    <div class="text-center mb-12">
+      <div class="inline-flex items-center gap-2 glass px-4 py-2 rounded-full text-sm text-purple-300 mb-6">
+        <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
+        AI-Powered · 10 Dimensions · Real-time Analysis
+      </div>
+      <h1 class="text-5xl md:text-6xl font-black text-white mb-6 leading-tight">
+        Is Your App<br/>
+        <span class="gradient-text">Production Ready?</span>
+      </h1>
+      <p class="text-xl text-slate-400 max-w-2xl mx-auto leading-relaxed">
+        Deep analysis of vibe-coded apps. Security, testing, observability, CI/CD —
+        10 dimensions assessed by AI in under 60 seconds.
+      </p>
+    </div>
+
+    <!-- Input Card -->
+    <div class="glass-bright rounded-2xl p-8">
+      <div class="mb-6">
+        <label class="block text-sm font-medium text-slate-300 mb-3">
+          GitHub Repository URL
+        </label>
+        <div class="flex gap-3">
+          <div class="flex-1 relative">
+            <svg class="absolute left-4 top-3.5 w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/>
+            </svg>
+            <input
+              id="repo-url"
+              type="text"
+              placeholder="https://github.com/owner/repository"
+              class="w-full bg-black/30 border border-white/10 rounded-xl pl-11 pr-4 py-3.5 text-white placeholder-slate-500 focus:outline-none focus:border-purple-500/50 focus:ring-1 focus:ring-purple-500/30 transition-all"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="mb-6">
+        <details class="group">
+          <summary class="text-sm text-slate-400 cursor-pointer hover:text-slate-300 flex items-center gap-2 list-none">
+            <svg class="w-4 h-4 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+            </svg>
+            Optional: GitHub Token (for private repos or higher rate limits)
+          </summary>
+          <div class="mt-3">
+            <input
+              id="github-token"
+              type="password"
+              placeholder="ghp_xxxx... (optional)"
+              class="w-full bg-black/30 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-purple-500/50 transition-all text-sm"
+            />
+          </div>
+        </details>
+      </div>
+
+      <button
+        id="analyze-btn"
+        onclick="startAnalysis()"
+        class="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold py-4 px-8 rounded-xl text-lg transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-purple-500/20"
+      >
+        <span id="btn-text">🔍 Analyze Repository</span>
+      </button>
+
+      <div class="mt-6 grid grid-cols-3 gap-4 text-center">
+        <div class="text-center">
+          <div class="text-2xl font-bold gradient-text">10</div>
+          <div class="text-xs text-slate-500 mt-1">Dimensions</div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl font-bold gradient-text">60s</div>
+          <div class="text-xs text-slate-500 mt-1">Avg Analysis</div>
+        </div>
+        <div class="text-center">
+          <div class="text-2xl font-bold gradient-text">AI+</div>
+          <div class="text-xs text-slate-500 mt-1">Claude Insights</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Example repos -->
+    <div class="mt-4 flex flex-wrap gap-2 justify-center">
+      <span class="text-xs text-slate-600">Try:</span>
+      <button onclick="fillExample('https://github.com/tiangolo/fastapi')" class="text-xs text-purple-400/70 hover:text-purple-400 transition-colors">tiangolo/fastapi</button>
+      <span class="text-slate-700">·</span>
+      <button onclick="fillExample('https://github.com/pallets/flask')" class="text-xs text-purple-400/70 hover:text-purple-400 transition-colors">pallets/flask</button>
+      <span class="text-slate-700">·</span>
+      <button onclick="fillExample('https://github.com/expressjs/express')" class="text-xs text-purple-400/70 hover:text-purple-400 transition-colors">expressjs/express</button>
+    </div>
+  </section>
+
+  <!-- Progress Section -->
+  <section id="progress-section" class="hidden max-w-3xl mx-auto px-6 py-12">
+    <div class="glass-bright rounded-2xl p-8">
+      <div class="flex items-center gap-4 mb-6">
+        <div class="w-12 h-12 rounded-xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center">
+          <svg class="w-6 h-6 text-purple-400 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="font-semibold text-white" id="progress-title">Analyzing repository...</div>
+          <div class="text-sm text-slate-400" id="progress-repo"></div>
+        </div>
+        <div class="ml-auto text-2xl font-bold gradient-text" id="progress-pct">0%</div>
+      </div>
+
+      <div class="relative h-2 bg-white/5 rounded-full overflow-hidden mb-6">
+        <div id="progress-fill" class="progress-bar h-full rounded-full transition-all duration-500" style="width: 0%"></div>
+      </div>
+
+      <div id="progress-log" class="space-y-2 max-h-48 overflow-y-auto">
+        <div class="text-xs text-slate-500 italic">Waiting for progress...</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Results Section -->
+  <section id="results-section" class="hidden max-w-7xl mx-auto px-6 py-12">
+
+    <!-- Repo Header -->
+    <div class="glass-bright rounded-2xl p-6 mb-6 fade-in">
+      <div class="flex items-start justify-between flex-wrap gap-4">
+        <div>
+          <div class="flex items-center gap-3 mb-2">
+            <svg class="w-6 h-6 text-slate-400" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
+            </svg>
+            <h2 id="result-repo-name" class="text-xl font-bold text-white">repository</h2>
+          </div>
+          <p id="result-repo-desc" class="text-slate-400 text-sm mb-3"></p>
+          <div class="flex flex-wrap gap-3">
+            <span id="result-lang" class="glass px-3 py-1 rounded-full text-xs text-slate-300"></span>
+            <span id="result-stars" class="glass px-3 py-1 rounded-full text-xs text-slate-300"></span>
+            <span id="result-files" class="glass px-3 py-1 rounded-full text-xs text-slate-300"></span>
+          </div>
+        </div>
+        <button onclick="resetAnalysis()" class="glass px-4 py-2 rounded-xl text-sm text-slate-300 hover:text-white hover:border-white/20 transition-all">
+          ← Analyze Another
+        </button>
+      </div>
+    </div>
+
+    <!-- Score Overview -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+
+      <!-- Big Score -->
+      <div class="glass-bright rounded-2xl p-8 flex flex-col items-center justify-center fade-in">
+        <div class="relative w-48 h-48 mb-4">
+          <svg class="w-full h-full" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="8"/>
+            <circle id="score-ring" cx="50" cy="50" r="42" fill="none"
+              stroke="url(#scoreGrad)" stroke-width="8"
+              stroke-linecap="round"
+              stroke-dasharray="263.9"
+              stroke-dashoffset="263.9"
+              class="score-ring score-fill"
+            />
+            <defs>
+              <linearGradient id="scoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#a855f7"/>
+                <stop offset="50%" stop-color="#6366f1"/>
+                <stop offset="100%" stop-color="#3b82f6"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center">
+            <div id="score-display" class="text-5xl font-black gradient-text">0</div>
+            <div class="text-slate-500 text-sm">/ 100</div>
+          </div>
+        </div>
+        <div id="verdict-badge" class="text-sm font-bold px-5 py-2 rounded-full border verdict-badge">
+          Analyzing...
+        </div>
+        <div id="grade-display" class="text-slate-400 text-sm mt-3"></div>
+      </div>
+
+      <!-- Finding Counts -->
+      <div class="glass-bright rounded-2xl p-6 fade-in">
+        <h3 class="font-semibold text-white mb-5 flex items-center gap-2">
+          <span>🎯</span> Findings Summary
+        </h3>
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-2.5 h-2.5 rounded-full bg-red-500"></div>
+              <span class="text-sm text-slate-300">Critical</span>
+            </div>
+            <span id="cnt-critical" class="mono font-bold text-red-400">0</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-2.5 h-2.5 rounded-full bg-orange-500"></div>
+              <span class="text-sm text-slate-300">High</span>
+            </div>
+            <span id="cnt-high" class="mono font-bold text-orange-400">0</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-2.5 h-2.5 rounded-full bg-yellow-500"></div>
+              <span class="text-sm text-slate-300">Medium</span>
+            </div>
+            <span id="cnt-medium" class="mono font-bold text-yellow-400">0</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-2.5 h-2.5 rounded-full bg-green-500"></div>
+              <span class="text-sm text-slate-300">Low</span>
+            </div>
+            <span id="cnt-low" class="mono font-bold text-green-400">0</span>
+          </div>
+          <div class="border-t border-white/5 pt-3 flex items-center justify-between">
+            <span class="text-sm text-slate-400 font-medium">Total</span>
+            <span id="cnt-total" class="mono font-bold text-white">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Radar Chart -->
+      <div class="glass-bright rounded-2xl p-6 fade-in">
+        <h3 class="font-semibold text-white mb-4 flex items-center gap-2">
+          <span>📊</span> Dimension Radar
+        </h3>
+        <canvas id="radar-chart" width="250" height="250"></canvas>
+      </div>
+    </div>
+
+    <!-- AI Insights -->
+    <div class="glass-bright rounded-2xl p-6 mb-6 fade-in" id="ai-insights-section">
+      <h3 class="font-semibold text-white mb-5 flex items-center gap-2 text-lg">
+        <span>🤖</span> AI Analysis
+        <span class="text-xs glass px-2 py-1 rounded-full text-purple-300 font-normal">Claude Sonnet</span>
+      </h3>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Summary -->
+        <div class="lg:col-span-3">
+          <p id="ai-summary" class="text-slate-300 leading-relaxed text-sm bg-black/20 rounded-xl p-4 border border-white/5"></p>
+        </div>
+        <!-- Key Risks -->
+        <div>
+          <h4 class="text-sm font-semibold text-red-400 mb-3 flex items-center gap-2">
+            <span>⚠️</span> Key Risks
+          </h4>
+          <ul id="ai-risks" class="space-y-2"></ul>
+        </div>
+        <!-- Quick Wins -->
+        <div>
+          <h4 class="text-sm font-semibold text-green-400 mb-3 flex items-center gap-2">
+            <span>⚡</span> Quick Wins
+          </h4>
+          <ul id="ai-wins" class="space-y-2"></ul>
+        </div>
+        <!-- Verdict -->
+        <div>
+          <h4 class="text-sm font-semibold text-blue-400 mb-3 flex items-center gap-2">
+            <span>🎯</span> Verdict
+          </h4>
+          <p id="ai-verdict" class="text-slate-300 text-sm leading-relaxed bg-black/20 rounded-lg p-3 border border-white/5"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vibe Code Indicators -->
+    <div class="glass-bright rounded-2xl p-6 mb-6 fade-in" id="vibe-section">
+      <h3 class="font-semibold text-white mb-4 flex items-center gap-2">
+        <span>🌀</span> Vibe-Coding Indicators
+        <span id="vibe-count" class="glass px-2 py-0.5 rounded-full text-xs text-purple-300"></span>
+      </h3>
+      <div id="vibe-indicators" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </div>
+
+    <!-- Dimension Scores -->
+    <div class="glass-bright rounded-2xl p-6 mb-6 fade-in">
+      <div class="flex items-center justify-between mb-6">
+        <h3 class="font-semibold text-white text-lg flex items-center gap-2">
+          <span>📈</span> Dimension Breakdown
+        </h3>
+        <div class="flex gap-2" id="filter-tabs">
+          <button onclick="filterFindings('all')" class="tab-btn active text-xs px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 transition-all">All</button>
+          <button onclick="filterFindings('critical')" class="tab-btn text-xs px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 transition-all">Critical</button>
+          <button onclick="filterFindings('high')" class="tab-btn text-xs px-3 py-1.5 rounded-lg border border-white/10 text-slate-300 transition-all">High</button>
+        </div>
+      </div>
+      <div id="dimensions-container" class="space-y-4"></div>
+    </div>
+
+  </section>
+
+  <!-- Error Section -->
+  <section id="error-section" class="hidden max-w-2xl mx-auto px-6 py-12">
+    <div class="glass-bright rounded-2xl p-8 text-center border-red-500/20">
+      <div class="text-5xl mb-4">⚠️</div>
+      <h3 class="text-xl font-bold text-white mb-2">Analysis Failed</h3>
+      <p id="error-message" class="text-slate-400 mb-6"></p>
+      <button onclick="resetAnalysis()" class="glass px-6 py-3 rounded-xl text-slate-300 hover:text-white transition-all">
+        Try Again
+      </button>
+    </div>
+  </section>
+
+  <script>
+    let currentAssessmentId = null;
+    let radarChart = null;
+    let activeFilter = 'all';
+
+    function fillExample(url) {
+      document.getElementById('repo-url').value = url;
+    }
+
+    async function startAnalysis() {
+      const url = document.getElementById('repo-url').value.trim();
+      const token = document.getElementById('github-token').value.trim();
+
+      if (!url) {
+        shake(document.getElementById('repo-url'));
+        return;
+      }
+
+      showSection('progress');
+      document.getElementById('progress-repo').textContent = url;
+      document.getElementById('progress-pct').textContent = '0%';
+      document.getElementById('progress-fill').style.width = '0%';
+      document.getElementById('progress-log').innerHTML = '';
+      document.getElementById('btn-text').textContent = '⏳ Analyzing...';
+      document.getElementById('analyze-btn').disabled = true;
+
+      try {
+        const resp = await fetch('/api/assess', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ repo_url: url, github_token: token || null }),
+        });
+
+        if (!resp.ok) {
+          const err = await resp.json();
+          throw new Error(err.detail || 'Failed to start analysis');
+        }
+
+        const data = await resp.json();
+        currentAssessmentId = data.id;
+
+        listenToProgress(data.id);
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function listenToProgress(id) {
+      const es = new EventSource(`/api/assess/${id}/stream`);
+
+      es.addEventListener('progress', (e) => {
+        const data = JSON.parse(e.data);
+        updateProgress(data.message, data.progress);
+      });
+
+      es.addEventListener('complete', async (e) => {
+        es.close();
+        updateProgress('✅ Analysis complete!', 100);
+        setTimeout(() => loadResults(id), 800);
+      });
+
+      es.addEventListener('error', (e) => {
+        es.close();
+        try {
+          const data = JSON.parse(e.data);
+          showError(data.message || 'Analysis failed');
+        } catch {
+          // If we get a connection error after completion, try loading results
+          if (currentAssessmentId) {
+            loadResults(currentAssessmentId);
+          }
+        }
+      });
+
+      es.onerror = () => {
+        es.close();
+        if (currentAssessmentId) {
+          setTimeout(() => loadResults(currentAssessmentId), 1000);
+        }
+      };
+    }
+
+    function updateProgress(message, pct) {
+      document.getElementById('progress-pct').textContent = `${pct}%`;
+      document.getElementById('progress-fill').style.width = `${pct}%`;
+
+      const log = document.getElementById('progress-log');
+      const entry = document.createElement('div');
+      entry.className = 'log-entry text-xs text-slate-400 font-mono flex items-center gap-2';
+      entry.innerHTML = `<span class="text-slate-600">${new Date().toLocaleTimeString()}</span><span>${escHtml(message)}</span>`;
+      log.appendChild(entry);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function loadResults(id) {
+      try {
+        const resp = await fetch(`/api/assess/${id}`);
+        if (!resp.ok) throw new Error('Failed to fetch results');
+        const data = await resp.json();
+
+        if (data.status === 'failed') {
+          showError(data.error || 'Analysis failed');
+          return;
+        }
+        if (data.status !== 'completed') {
+          setTimeout(() => loadResults(id), 2000);
+          return;
+        }
+
+        renderResults(data);
+        showSection('results');
+      } catch (err) {
+        showError(err.message);
+      }
+    }
+
+    function renderResults(data) {
+      // Repo info
+      document.getElementById('result-repo-name').textContent = data.repo_name || 'Unknown';
+      document.getElementById('result-repo-desc').textContent = data.repo_description || '';
+      document.getElementById('result-lang').textContent = `🔤 ${data.repo_language || 'Unknown'}`;
+      document.getElementById('result-stars').textContent = `⭐ ${(data.repo_stars || 0).toLocaleString()} stars`;
+      document.getElementById('result-files').textContent = `📁 ${data.total_files_analyzed} files analyzed`;
+
+      // Score
+      animateScore(data.overall_score || 0);
+
+      // Verdict badge
+      renderVerdict(data.verdict, data.overall_score);
+
+      // Findings counts
+      animateCount('cnt-critical', data.critical_findings || 0);
+      animateCount('cnt-high', data.high_findings || 0);
+      const medium = (data.dimensions || []).flatMap(d => d.findings || []).filter(f => f.severity === 'medium').length;
+      const low = (data.dimensions || []).flatMap(d => d.findings || []).filter(f => f.severity === 'low').length;
+      animateCount('cnt-medium', medium);
+      animateCount('cnt-low', low);
+      animateCount('cnt-total', data.total_findings || 0);
+
+      // AI Insights
+      if (data.ai_summary) {
+        document.getElementById('ai-summary').textContent = data.ai_summary;
+      }
+      renderList('ai-risks', data.ai_key_risks || [], 'text-red-400', '•');
+      renderList('ai-wins', data.ai_quick_wins || [], 'text-green-400', '→');
+      if (data.ai_verdict_reasoning) {
+        document.getElementById('ai-verdict').textContent = data.ai_verdict_reasoning;
+      }
+
+      // Vibe indicators
+      renderVibeIndicators(data.vibe_indicators || []);
+
+      // Dimensions
+      renderDimensions(data.dimensions || []);
+
+      // Radar chart
+      renderRadar(data.dimensions || []);
+    }
+
+    function animateScore(target) {
+      const ring = document.getElementById('score-ring');
+      const display = document.getElementById('score-display');
+      const circumference = 263.9;
+      const offset = circumference - (target / 100) * circumference;
+
+      let current = 0;
+      const step = target / 60;
+      const interval = setInterval(() => {
+        current = Math.min(current + step, target);
+        display.textContent = Math.round(current);
+        const currentOffset = circumference - (current / 100) * circumference;
+        ring.style.strokeDashoffset = currentOffset;
+
+        const color = scoreColor(current);
+        ring.style.stroke = color;
+
+        if (current >= target) clearInterval(interval);
+      }, 16);
+
+      const gradeEl = document.getElementById('grade-display');
+      const grade = scoreToGrade(target);
+      gradeEl.textContent = `Grade: ${grade}`;
+    }
+
+    function renderVerdict(verdict, score) {
+      const badge = document.getElementById('verdict-badge');
+      const configs = {
+        'production_ready': { label: '✅ Production Ready', color: '#22c55e', cls: 'text-green-400 border-green-500/50 bg-green-500/10' },
+        'nearly_ready': { label: '🟡 Nearly Ready', color: '#eab308', cls: 'text-yellow-400 border-yellow-500/50 bg-yellow-500/10' },
+        'needs_work': { label: '🟠 Needs Work', color: '#f97316', cls: 'text-orange-400 border-orange-500/50 bg-orange-500/10' },
+        'not_ready': { label: '🔴 Not Ready', color: '#ef4444', cls: 'text-red-400 border-red-500/50 bg-red-500/10' },
+        'critical_issues': { label: '💀 Critical Issues', color: '#dc2626', cls: 'text-red-500 border-red-600/50 bg-red-600/10' },
+      };
+      const cfg = configs[verdict] || { label: '❓ Unknown', color: '#6b7280', cls: 'text-slate-400 border-slate-500/50' };
+      badge.textContent = cfg.label;
+      badge.className = `text-sm font-bold px-5 py-2 rounded-full border verdict-badge ${cfg.cls}`;
+      badge.style.color = cfg.color;
+    }
+
+    function renderRadar(dimensions) {
+      const ctx = document.getElementById('radar-chart').getContext('2d');
+      if (radarChart) radarChart.destroy();
+
+      const labels = dimensions.map(d => d.name.replace(' & ', '\n& '));
+      const scores = dimensions.map(d => d.score);
+
+      radarChart = new Chart(ctx, {
+        type: 'radar',
+        data: {
+          labels,
+          datasets: [{
+            data: scores,
+            backgroundColor: 'rgba(168,85,247,0.15)',
+            borderColor: 'rgba(168,85,247,0.8)',
+            borderWidth: 2,
+            pointBackgroundColor: scores.map(s => scoreColor(s)),
+            pointBorderColor: '#080810',
+            pointBorderWidth: 2,
+            pointRadius: 4,
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            r: {
+              min: 0, max: 100,
+              ticks: { stepSize: 20, color: 'rgba(255,255,255,0.2)', font: { size: 9 }, backdropColor: 'transparent' },
+              grid: { color: 'rgba(255,255,255,0.05)' },
+              pointLabels: { color: 'rgba(255,255,255,0.6)', font: { size: 9 } },
+              angleLines: { color: 'rgba(255,255,255,0.05)' },
+            }
+          },
+          plugins: { legend: { display: false } },
+        }
+      });
+    }
+
+    function renderDimensions(dimensions) {
+      const container = document.getElementById('dimensions-container');
+      container.innerHTML = '';
+      window._dimensionsData = dimensions;
+
+      dimensions.forEach((dim, idx) => {
+        const findings = dim.findings || [];
+        const critical = findings.filter(f => f.severity === 'critical').length;
+        const high = findings.filter(f => f.severity === 'high').length;
+        const barColor = scoreBarColor(dim.score);
+
+        const el = document.createElement('div');
+        el.className = 'glass rounded-xl overflow-hidden card-hover dimension-block';
+        el.dataset.idx = idx;
+        el.innerHTML = `
+          <div class="p-4 cursor-pointer" onclick="toggleDimension(${idx})">
+            <div class="flex items-center gap-3 mb-3">
+              <span class="text-xl">${dim.icon}</span>
+              <div class="flex-1">
+                <div class="flex items-center justify-between mb-1">
+                  <span class="font-semibold text-white text-sm">${escHtml(dim.name)}</span>
+                  <div class="flex items-center gap-2">
+                    ${critical > 0 ? `<span class="text-xs bg-red-500/20 text-red-400 border border-red-500/30 px-2 py-0.5 rounded-full">${critical} critical</span>` : ''}
+                    ${high > 0 ? `<span class="text-xs bg-orange-500/20 text-orange-400 border border-orange-500/30 px-2 py-0.5 rounded-full">${high} high</span>` : ''}
+                    <span class="font-bold text-sm" style="color: ${barColor}">${dim.score.toFixed(0)}</span>
+                    <span class="text-xs text-slate-600 mono border border-white/10 px-1.5 py-0.5 rounded">${dim.grade}</span>
+                  </div>
+                </div>
+                <div class="h-1.5 bg-white/5 rounded-full overflow-hidden">
+                  <div class="dim-bar h-full rounded-full" style="width: 0%; background: ${barColor}" data-target="${dim.score}"></div>
+                </div>
+              </div>
+              <svg class="w-4 h-4 text-slate-500 transition-transform dim-chevron" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+              </svg>
+            </div>
+            <p class="text-xs text-slate-400 ml-8">${escHtml(dim.summary)}</p>
+          </div>
+          <div class="collapsible-content" id="dim-findings-${idx}">
+            <div class="px-4 pb-4 pt-0">
+              <div class="border-t border-white/5 pt-3 space-y-2" id="dim-findings-list-${idx}"></div>
+            </div>
+          </div>
+        `;
+        container.appendChild(el);
+
+        requestAnimationFrame(() => {
+          const bar = el.querySelector('.dim-bar');
+          setTimeout(() => {
+            if (bar) bar.style.width = `${dim.score}%`;
+          }, idx * 80);
+        });
+
+        const list = document.getElementById(`dim-findings-list-${idx}`);
+        if (findings.length === 0) {
+          list.innerHTML = '<p class="text-xs text-green-400/70 italic">✓ No issues found in this dimension.</p>';
+        } else {
+          findings.forEach(f => {
+            list.appendChild(createFindingCard(f));
+          });
+        }
+      });
+    }
+
+    function toggleDimension(idx) {
+      const content = document.getElementById(`dim-findings-${idx}`);
+      const chevron = content.previousElementSibling.querySelector('.dim-chevron');
+      content.classList.toggle('open');
+      if (chevron) chevron.style.transform = content.classList.contains('open') ? 'rotate(180deg)' : '';
+    }
+
+    function createFindingCard(f) {
+      const sev = f.severity;
+      const el = document.createElement('div');
+      el.className = `finding-card p-3 rounded-lg border finding-item severity-${sev}`;
+      el.dataset.severity = sev;
+      el.innerHTML = `
+        <div class="flex items-start gap-2">
+          <span class="text-xs font-bold uppercase px-2 py-0.5 rounded border mt-0.5 severity-${sev}">${sev}</span>
+          <div class="flex-1 min-w-0">
+            <div class="font-medium text-sm text-white mb-1">${escHtml(f.title)}</div>
+            <p class="text-xs text-slate-400 mb-1">${escHtml(f.description)}</p>
+            ${f.file ? `<p class="text-xs text-slate-600 mono">${escHtml(f.file)}${f.line ? `:${f.line}` : ''}</p>` : ''}
+            ${f.code_snippet ? `<pre class="text-xs text-slate-500 bg-black/30 rounded p-2 mt-2 overflow-x-auto mono">${escHtml(f.code_snippet)}</pre>` : ''}
+            <div class="mt-2 flex items-start gap-1">
+              <span class="text-xs text-green-400">→</span>
+              <p class="text-xs text-green-400/80">${escHtml(f.recommendation)}</p>
+            </div>
+          </div>
+        </div>
+      `;
+      return el;
+    }
+
+    function renderVibeIndicators(indicators) {
+      const container = document.getElementById('vibe-indicators');
+      const countEl = document.getElementById('vibe-count');
+      container.innerHTML = '';
+
+      if (!indicators || indicators.length === 0) {
+        countEl.textContent = 'None detected';
+        container.innerHTML = '<p class="text-sm text-green-400/70 col-span-2">✓ No vibe-coding patterns detected. Clean code!</p>';
+        return;
+      }
+
+      countEl.textContent = `${indicators.length} detected`;
+      const severityOrder = { critical: 0, high: 1, medium: 2, low: 3 };
+      indicators.sort((a, b) => (severityOrder[a.severity] || 9) - (severityOrder[b.severity] || 9));
+
+      indicators.forEach(v => {
+        const el = document.createElement('div');
+        el.className = `glass rounded-lg p-3 border severity-${v.severity}`;
+        el.innerHTML = `
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-medium text-sm text-white">${escHtml(v.pattern)}</span>
+            <span class="text-xs font-bold px-2 py-0.5 rounded-full uppercase severity-${v.severity}">${v.severity}</span>
+          </div>
+          <p class="text-xs text-slate-400">${escHtml(v.description)}</p>
+        `;
+        container.appendChild(el);
+      });
+    }
+
+    function renderList(id, items, colorClass, prefix) {
+      const el = document.getElementById(id);
+      el.innerHTML = '';
+      items.forEach(item => {
+        const li = document.createElement('li');
+        li.className = `flex gap-2 text-xs`;
+        li.innerHTML = `<span class="${colorClass} shrink-0">${prefix}</span><span class="text-slate-300">${escHtml(item)}</span>`;
+        el.appendChild(li);
+      });
+    }
+
+    function filterFindings(severity) {
+      activeFilter = severity;
+
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      event.target.classList.add('active');
+
+      document.querySelectorAll('.finding-item').forEach(el => {
+        if (severity === 'all' || el.dataset.severity === severity) {
+          el.style.display = '';
+        } else {
+          el.style.display = 'none';
+        }
+      });
+    }
+
+    function showSection(name) {
+      ['hero', 'progress', 'results', 'error'].forEach(s => {
+        const el = document.getElementById(`${s}-section`);
+        if (el) el.classList.add('hidden');
+      });
+      const target = document.getElementById(`${name}-section`);
+      if (target) target.classList.remove('hidden');
+    }
+
+    function showError(msg) {
+      showSection('error');
+      document.getElementById('error-message').textContent = msg;
+      document.getElementById('btn-text').textContent = '🔍 Analyze Repository';
+      document.getElementById('analyze-btn').disabled = false;
+    }
+
+    function resetAnalysis() {
+      showSection('hero');
+      currentAssessmentId = null;
+      document.getElementById('btn-text').textContent = '🔍 Analyze Repository';
+      document.getElementById('analyze-btn').disabled = false;
+    }
+
+    function animateCount(id, target) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      let current = 0;
+      const step = Math.max(1, target / 30);
+      const interval = setInterval(() => {
+        current = Math.min(current + step, target);
+        el.textContent = Math.round(current);
+        if (current >= target) clearInterval(interval);
+      }, 20);
+    }
+
+    function scoreColor(score) {
+      if (score >= 80) return '#22c55e';
+      if (score >= 65) return '#84cc16';
+      if (score >= 50) return '#eab308';
+      if (score >= 35) return '#f97316';
+      return '#ef4444';
+    }
+
+    function scoreBarColor(score) {
+      if (score >= 80) return '#22c55e';
+      if (score >= 65) return '#84cc16';
+      if (score >= 50) return '#eab308';
+      if (score >= 35) return '#f97316';
+      return '#ef4444';
+    }
+
+    function scoreToGrade(score) {
+      if (score >= 90) return 'A+';
+      if (score >= 85) return 'A';
+      if (score >= 80) return 'A-';
+      if (score >= 75) return 'B+';
+      if (score >= 70) return 'B';
+      if (score >= 65) return 'B-';
+      if (score >= 60) return 'C+';
+      if (score >= 55) return 'C';
+      if (score >= 50) return 'C-';
+      if (score >= 40) return 'D';
+      return 'F';
+    }
+
+    function escHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function shake(el) {
+      el.classList.add('animate-bounce');
+      el.style.borderColor = '#ef4444';
+      setTimeout(() => {
+        el.classList.remove('animate-bounce');
+        el.style.borderColor = '';
+      }, 500);
+    }
+
+    // Handle Enter key
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('repo-url').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') startAnalysis();
+      });
+    });
+  </script>
+</body>
+</html>
